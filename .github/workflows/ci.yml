@@ -1,0 +1,83 @@
+name: C++ CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang clang-tidy clang-format cppcheck cmake ninja-build g++-mingw-w64-x86-64
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Run simulator
+        run: ./build/radarsim
+
+      - name: clang-tidy
+        run: clang-tidy -p build src/main.cpp '--warnings-as-errors=*'
+
+      - name: clang-format
+        run: clang-format --dry-run --Werror src/main.cpp
+
+      - name: cppcheck
+        run: cppcheck --error-exitcode=1 --enable=warning,style,performance,portability --std=c++20 --language=c++ --suppress=missingIncludeSystem src
+
+      - name: Cross-compile for Windows
+        run: |
+          cmake -S . -B build-windows -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw-w64-x86_64.cmake
+          cmake --build build-windows
+
+  sanitizers:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [address, undefined]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install --yes g++ cmake ninja-build
+
+      - name: Configure
+        run: >-
+          cmake -S . -B build-${{ matrix.sanitizer }} -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS="-fsanitize=${{ matrix.sanitizer }} -fno-omit-frame-pointer"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=${{ matrix.sanitizer }}"
+
+      - name: Build and run
+        run: |
+          cmake --build build-${{ matrix.sanitizer }}
+          ./build-${{ matrix.sanitizer }}/radarsim
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [checks, sanitizers]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes

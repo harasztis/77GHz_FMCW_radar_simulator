@@ -265,6 +265,17 @@ double RadarConfig::effective_chirp_repetition_s() const {
   return chirp_repetition_s *
          (mimo_mode == MimoMode::Tdm ? static_cast<double>(num_tx) : 1.0);
 }
+double RadarConfig::frame_duration_s() const {
+  return static_cast<double>(num_slow) * effective_chirp_repetition_s();
+}
+double RadarConfig::frame_start_time_s(std::size_t frame_index) const {
+  const double start_time =
+      static_cast<double>(frame_index) * frame_period_s;
+  if (!std::isfinite(start_time)) {
+    throw std::overflow_error("Frame start time is not finite");
+  }
+  return start_time;
+}
 double RadarConfig::velocity_resolution_m_per_s() const {
   return wavelength_m() /
          (2.0 * effective_chirp_repetition_s() * static_cast<double>(num_slow));
@@ -285,6 +296,12 @@ ValidationReport RadarConfig::validate() const {
   if (!(f0_hz > 0.0) || !(bandwidth_hz > 0.0) || !(chirp_time_s > 0.0) ||
       !(chirp_repetition_s > 0.0) || !(fs_hz > 0.0)) {
     report.errors.emplace_back("Radar frequencies and times must be positive");
+  }
+  if (!(frame_period_s > 0.0) || !std::isfinite(frame_period_s)) {
+    report.errors.emplace_back("Frame period must be positive and finite");
+  } else if (frame_period_s < frame_duration_s()) {
+    report.errors.emplace_back(
+        "Frame period must be at least the acquisition duration");
   }
   if (num_fast == 0 || num_slow == 0 || num_tx == 0 || num_rx == 0) {
     report.errors.emplace_back(

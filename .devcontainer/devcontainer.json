@@ -1,8 +1,20 @@
 {
   "name": "77GHz FMCW Radar Simulator",
-  "build": { "dockerfile": "Dockerfile", "context": "." },
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": "."
+  },
   "remoteUser": "ubuntu",
-  "runArgs": ["--cap-add=SYS_PTRACE", "--security-opt", "seccomp=unconfined"],
+  "runArgs": [
+    "--gpus=all",
+    "--cap-add=SYS_PTRACE",
+    "--security-opt",
+    "seccomp=unconfined"
+  ],
+  "containerEnv": {
+    "NVIDIA_VISIBLE_DEVICES": "all",
+    "NVIDIA_DRIVER_CAPABILITIES": "compute,utility"
+  },
   "customizations": {
     "vscode": {
       "extensions": [
@@ -13,9 +25,11 @@
       "settings": {
         "cmake.generator": "Ninja",
         "editor.formatOnSave": true,
-        "[cpp]": { "editor.defaultFormatter": "xaver.clang-format" }
+        "[cpp]": {
+          "editor.defaultFormatter": "xaver.clang-format"
+        }
       }
     }
   },
-  "postCreateCommand": "g++ --version && x86_64-w64-mingw32-g++ --version && cmake --version"
+  "postCreateCommand": "g++ --version && x86_64-w64-mingw32-g++ --version && cmake --version && nvcc --version && (nvidia-smi || echo 'NVIDIA GPU not exposed to container')"
 }

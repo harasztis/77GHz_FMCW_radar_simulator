@@ -8,6 +8,7 @@
 #include <cmath>
 #include <numbers>
 #include <span>
+#include <vector>
 
 namespace {
 
@@ -86,6 +87,111 @@ TEST_CASE("configuration derives physical limits and validates dimensions") {
   auto invalid = config;
   invalid.chirp_repetition_s = invalid.chirp_time_s / 2.0;
   CHECK_FALSE(invalid.validate());
+
+  radarsim::RadarConfig tdm_config;
+  CHECK(tdm_config.frame_duration_s() == doctest::Approx(0.02304));
+  CHECK(tdm_config.frame_period_s == doctest::Approx(0.070));
+  CHECK(tdm_config.frame_start_time_s(1) == doctest::Approx(0.070));
+  tdm_config.mimo_mode = radarsim::MimoMode::SingleTx;
+  CHECK(tdm_config.frame_duration_s() == doctest::Approx(0.00768));
+
+  auto short_frame_period = tdm_config;
+  short_frame_period.frame_period_s = 0.001;
+  CHECK_FALSE(short_frame_period.validate());
+}
+
+TEST_CASE("FFT backend selection uses CPU or reports unavailable GPU") {
+  CHECK(radarsim::compute_backend_available(radarsim::ComputeBackend::CPU));
+  auto config = test_config();
+  config.num_rx = 2;
+  config.num_tx = 2;
+  config.rx_positions_m = {{0.0, 0.0, 0.0}, {0.001948, 0.0, 0.0}};
+  config.tx_positions_m = {{0.0, 0.0, 0.0}, {0.007792, 0.0, 0.0}};
+  radarsim::RadarCube cube(config.num_rx, config.num_tx, config.num_slow,
+                           config.num_fast);
+  for (std::size_t rx = 0; rx < config.num_rx; ++rx) {
+    for (std::size_t tx = 0; tx < config.num_tx; ++tx) {
+      for (std::size_t slow = 0; slow < config.num_slow; ++slow) {
+        for (std::size_t fast = 0; fast < config.num_fast; ++fast) {
+          const double phase =
+              0.1 * static_cast<double>(fast) +
+              0.03 * static_cast<double>(slow) +
+              0.17 * static_cast<double>(rx) +
+              0.29 * static_cast<double>(tx);
+          const double amplitude =
+              1.0 + 0.2 * static_cast<double>(rx) +
+              0.1 * static_cast<double>(tx);
+          cube(rx, tx, slow, fast) = {
+              static_cast<float>(amplitude * std::cos(phase)),
+              static_cast<float>(amplitude * std::sin(phase))};
+        }
+      }
+    }
+  }
+
+  radarsim::DspConfig cpu_dsp;
+  const auto cpu_result =
+      radarsim::process_range_doppler(config, cube, cpu_dsp);
+  radarsim::DspConfig gpu_dsp;
+  gpu_dsp.compute_backend = radarsim::ComputeBackend::GPU;
+  if (radarsim::compute_backend_available(radarsim::ComputeBackend::GPU)) {
+    const auto gpu_result =
+        radarsim::process_range_doppler(config, cube, gpu_dsp);
+    REQUIRE(gpu_result.power_w.size() == cpu_result.power_w.size());
+    double max_error = 0.0;
+    double max_power = 0.0;
+    for (std::size_t index = 0; index < cpu_result.power_w.size(); ++index) {
+      max_error = std::max(max_error, std::abs(gpu_result.power_w[index] -
+                                               cpu_result.power_w[index]));
+      max_power = std::max(max_power, cpu_result.power_w[index]);
+    }
+    CHECK(max_error / max_power < 1.0e-10);
+  } else {
+    CHECK_THROWS(radarsim::process_range_doppler(config, cube, gpu_dsp));
+  }
+}
+
+TEST_CASE("NCI sums power from every virtual channel") {
+  auto config = test_config();
+  config.num_rx = 2;
+  config.num_tx = 2;
+  config.rx_positions_m = {{0.0, 0.0, 0.0}, {0.001948, 0.0, 0.0}};
+  config.tx_positions_m = {{0.0, 0.0, 0.0}, {0.007792, 0.0, 0.0}};
+  radarsim::RadarCube cube(config.num_rx, config.num_tx, config.num_slow,
+                           config.num_fast);
+  radarsim::FastEngine engine;
+  const std::array<radarsim::Target, 2> targets{
+      {{{12.0, 1.0, 0.0}, {-2.0, 0.0, 0.0}, 1.0},
+       {{24.0, -2.0, 0.0}, {3.0, 0.0, 0.0}, 0.5}}};
+  engine.generate(config, targets, 0.0, cube);
+  const auto combined = radarsim::process_range_doppler(config, cube);
+
+  std::vector<double> summed_power(combined.power_w.size(), 0.0);
+  for (std::size_t rx = 0; rx < config.num_rx; ++rx) {
+    for (std::size_t tx = 0; tx < config.num_tx; ++tx) {
+      auto single_config = config;
+      single_config.num_rx = 1;
+      single_config.num_tx = 1;
+      single_config.rx_positions_m = {config.rx_positions_m[rx]};
+      single_config.tx_positions_m = {config.tx_positions_m[tx]};
+      radarsim::RadarCube single_cube(1, 1, config.num_slow, config.num_fast);
+      for (std::size_t slow = 0; slow < config.num_slow; ++slow) {
+        for (std::size_t fast = 0; fast < config.num_fast; ++fast) {
+          single_cube(0, 0, slow, fast) = cube(rx, tx, slow, fast);
+        }
+      }
+      const auto single =
+          radarsim::process_range_doppler(single_config, single_cube);
+      for (std::size_t index = 0; index < summed_power.size(); ++index) {
+        summed_power[index] += single.power_w[index];
+      }
+    }
+  }
+  REQUIRE(summed_power.size() == combined.power_w.size());
+  for (std::size_t index = 0; index < summed_power.size(); ++index) {
+    CHECK(combined.power_w[index] ==
+          doctest::Approx(summed_power[index]).epsilon(1e-12));
+  }
 }
 
 TEST_CASE("fixed point and closed form retarded time agree") {

@@ -21,23 +21,22 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes clang clang-tidy clang-format cppcheck cmake ninja-build g++-mingw-w64-x86-64
 
-      - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: Build and test CPU backend
+        env:
+          CXX: clang++
+        run: make unit-test-cpu
 
-      - name: Build
-        run: cmake --build build
-
-      - name: Run simulator
-        run: ./build/radarsim
+      - name: Run CPU simulator
+        run: make build-run-cpu
 
       - name: clang-tidy
-        run: clang-tidy -p build src/main.cpp '--warnings-as-errors=*'
+        run: clang-tidy -p build-cpu src/main.cpp '--warnings-as-errors=*'
 
       - name: clang-format
         run: clang-format --dry-run --Werror src/main.cpp
 
       - name: cppcheck
-        run: cppcheck --error-exitcode=1 --enable=warning,style,performance,portability --std=c++20 --language=c++ --suppress=missingIncludeSystem src
+        run: make cppcheck
 
       - name: Cross-compile for Windows
         run: |
@@ -66,11 +65,48 @@ jobs:
       - name: Build and run
         run: |
           cmake --build build-${{ matrix.sanitizer }}
-          ./build-${{ matrix.sanitizer }}/radarsim
+          ctest --test-dir build-${{ matrix.sanitizer }} --output-on-failure
+          ./build-${{ matrix.sanitizer }}/radarsim --cpu
+
+  cuda:
+    runs-on: ubuntu-24.04
+    container:
+      image: nvidia/cuda:12.6.3-devel-ubuntu24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install --yes cmake ninja-build g++ git make
+
+      - name: Detect CUDA compiler and GPU
+        id: cuda-check
+        run: |
+          if command -v nvcc >/dev/null 2>&1 &&
+             command -v nvidia-smi >/dev/null 2>&1 &&
+             nvidia-smi -L 2>/dev/null | grep -q '^GPU '; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "CUDA build skipped: this runner has no detectable CUDA GPU."
+          fi
+
+      - name: Build and test CUDA backend
+        if: steps.cuda-check.outputs.available == 'true'
+        run: |
+          make build-cuda
+          make unit-test-cuda
+
+      - name: Run CUDA pipeline and benchmark
+        if: steps.cuda-check.outputs.available == 'true'
+        run: |
+          make build-run-cuda
+          make benchmark-cuda
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [checks, sanitizers]
+    needs: [checks, sanitizers, cuda]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

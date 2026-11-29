@@ -16,6 +16,7 @@ make unit-test-cpu
 make unit-test-cuda
 make benchmark-cpu
 make benchmark-cuda
+make run-demo
 make cppcheck
 ```
 
@@ -29,6 +30,54 @@ CMake FetchContent. OpenMP is detected and used by FastEngine and the CPU DSP
 FFT batches when available; set `-DRADARSIM_ENABLE_OPENMP=OFF` to disable it.
 The core and tests build natively on Linux and with the supplied MinGW
 toolchain.
+
+### Scenario demo
+
+`make run-demo` builds and runs the configurable C++ demo using CPU FFTs only.
+It reads [`scenarios/traffic_demo.json`](scenarios/traffic_demo.json),
+simulates all scenario cycles, and writes an animated SVG to
+[`demo/traffic_demo.svg`](demo/traffic_demo.svg); open that file in a browser
+to view it. It overlays measured radar X-Y point-cloud detections on the
+ground-truth top-down plot and shows the matching NCI range-Doppler spectrum as
+a heatmap on the right. The heatmap uses a 50 dB range relative to the strongest
+cell across the scenario, and follows the selected cycle. Playback starts
+automatically. Use Pause/Play, Previous/Next, or drag the cycle slider to
+inspect individual frames; arrow keys also step the focused slider. A
+successful demo run produces no console output; errors are still reported.
+
+The JSON scenario is defined in **global Cartesian coordinates**: positive x
+is along the road and positive y is to the right. Its `ego` block specifies the
+radar vehicle's initial global position and velocity in metres and metres per
+second. Target initial positions and velocities are also global. For each
+cycle, the simulator subtracts the ego position and velocity, so the radar
+receives ego-relative target positions and velocities. Negative coordinates
+and velocities are valid. In the top-down demo, `(0, 0)` is the ego car's
+front bumper, and the vehicle extends in the negative X direction.
+
+`field_of_view_deg` sets the total forward-facing field of view (120 degrees by
+default); points outside this cone are hidden and excluded from the demo radar
+input. Targets may specify inclusive, zero-based `active_cycles` to appear
+later and disappear after passing. A target may also provide a
+`sinusoidal_motion` block with a global amplitude vector, period, and phase; its
+sinusoidal displacement is added to the linear global trajectory. An optional
+final global position is checked against the trajectory at the last cycle.
+Guardrail arrays expand into globally static scatterers. The in-FOV guardrail
+scatterers contribute to every measurement; ego motion makes them approach
+and pass the radar in ego-relative coordinates. Seeded, temporally correlated
+RCS variation and frame-varying complex receiver thermal noise make the
+measurements less ideal while remaining repeatable for the same scenario.
+
+The demo scenario runs 200 cycles at 70 ms per cycle. Scenario positions and
+RCS values are generated in C++ before modulation starts. The radar pipeline
+runs CFAR, local-maximum detection, range/velocity conversion, virtual-array
+angle estimation, RCS estimation, and Cartesian point-cloud creation. The
+animated SVG pairs the ground-truth/radar top-down view with a heatmap of the
+per-frame NCI range-Doppler spectrum. For the demo, a Blackman-Harris fast-time
+window suppresses range sidelobes from
+high-RCS targets, a lower CFAR threshold recovers weaker returns, and a
+same-range Doppler sidelobe floor limits false points around strong returns.
+The zero-range DC bin is excluded from detections. Guardrail scatterers are
+spaced 5 m apart. No Python runtime or visualization package is required.
 
 The FFT backend defaults to CPU/PocketFFT. `make build-cuda` configures the
 separate `build-cuda/` tree with CUDA/cuFFT enabled; it requires the CUDA
@@ -72,13 +121,17 @@ resolution and unambiguous velocity account for TX slot offsets.
 
 The DSP pipeline supports rectangular, Hann, and Blackman-Harris windows, a
 range FFT, fftshifted Doppler FFT, non-coherent integration over all virtual
-channels, power-normalized dBW output, and range/velocity axes. No CFAR or GUI
-is included.
+channels, GOS-CFAR detection, local-maximum suppression, angle estimation,
+RCS estimation, and Cartesian point-cloud output. The optional scenario demo
+writes an animated SVG with ground-truth, radar point-cloud, and NCI
+range-Doppler views.
 
-The benchmark reports full-frame modulation and DSP timings separately, both
-in milliseconds per frame, using medians from repeated measurements. The DSP
-timer excludes modulation and includes range FFTs, Doppler FFTs, and
-non-coherent integration. CPU FFT batches run in parallel with OpenMP when
+The benchmark reports modulation, range/Doppler DSP, backend DSP, and full
+point-cloud DSP timings separately, in milliseconds per frame, using medians
+from repeated measurements in Release builds. Range/Doppler DSP excludes CFAR and angle/RCS
+post-processing and includes range FFTs, Doppler FFTs, and non-coherent
+integration. Backend DSP covers GOS-CFAR, detections, angle estimation, RCS,
+and point-cloud creation. CPU FFT batches run in parallel with OpenMP when
 available; CUDA batches all virtual channels together to reduce transfer and
 plan overhead.
 
@@ -96,17 +149,24 @@ simulated schedule, not wall-clock pacing: the CLI starts DSP as soon as a
 modulated frame is ready and does not sleep until the next 70 ms boundary.
 
 ```text
-Simulated time (ms)  0       29              70      99      120     140     169     190     210
+Simulated time (ms)  0       6               70      82      140     152     210
                      |------- Cycle 0 -------|------- Cycle 1 -------|------- Cycle 2 -------|
-Modulation           [M0 ~29 ms]              [M1 ~29 ms]              [M2 ~29 ms]
-DSP                  [no previous frame]      [DSP(M0) ~50 ms]         [DSP(M1) ~50 ms]
+Modulation           [M0 ~6 ms]               [M1 ~6 ms]               [M2 ~6 ms]
+Range/Doppler DSP    [no previous frame]      [RD(M0) ~14 ms]         [RD(M1) ~14 ms]
+Point-cloud backend  [none]                   [BE(M0) ~20 ms]         [BE(M1) ~20 ms]
 ```
 
-With representative benchmark medians, M0 takes about 29 ms to generate and
-DSP takes about 50 ms. In the shown schedule, M0 is ready before cycle 1 starts
-at 70 ms. DSP processes M0 from approximately 70 to 120 ms while M1 is
-generated from 70 to 99 ms, leaving about 20 ms before the next cycle. The
-CLI runs these stages concurrently as soon as M0 is ready; frame timestamps
+With representative Release CPU benchmark medians, M0 takes about 6 ms to
+generate, range/Doppler processing takes about 14 ms, and the CFAR/point-cloud
+backend takes about 20 ms. Full point-cloud DSP is about 34 ms CPU or 32 ms
+CUDA on the host benchmarks, so the complete stage fits within the 70 ms frame
+budget. The CUDA result is slower or faster than the CPU depending on hardware,
+driver, precision, transfers, and whether the implementation is optimized.
+Embedded MMIC/DSP/CPU designs commonly use fixed-point arithmetic, SIMD/DSP
+instructions, DMA, on-chip memory, and radar-specific FFT/CFAR accelerators;
+those properties are not represented by this workstation benchmark.
+
+The CLI runs modulation and DSP concurrently as soon as a cube is ready; frame timestamps
 remain 70 ms apart. The pipeline is bounded to two frames: if DSP falls
 behind, modulation waits rather than allowing an unbounded queue to build.
 Benchmark timings are measured separately, not concurrently; contention can

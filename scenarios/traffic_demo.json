@@ -1,0 +1,61 @@
+{
+  "cycles": 200,
+  "frame_period_ms": 70.0,
+  "field_of_view_deg": 120.0,
+  "ego": {
+    "initial_position_global_m": [0.0, 0.0],
+    "velocity_global_m_per_s": [30.0, 0.0]
+  },
+  "rcs_jitter_sigma_db": 0.3,
+  "rcs_jitter_limit_db": 0.8,
+  "seed": 77,
+  "targets": [
+    {
+      "name": "lead_car",
+      "type": "car",
+      "initial_position_global_m": [30.0, 0.0],
+      "velocity_global_m_per_s": [30.0, 0.0],
+      "sinusoidal_motion": {
+        "amplitude_global_m": [5.0, 0.0],
+        "period_s": 6.0,
+        "phase_rad": 0.0
+      },
+      "active_cycles": [0, 199],
+      "rcs_m2": 10.0
+    },
+    {
+      "name": "pedestrian",
+      "type": "pedestrian",
+      "initial_position_global_m": [90.0, -2.0],
+      "velocity_global_m_per_s": [1.4, 0.0],
+      "active_cycles": [20, 55],
+      "rcs_m2": 0.6
+    },
+    {
+      "name": "delivery_truck",
+      "type": "truck",
+      "initial_position_global_m": [50.0, 3.8],
+      "velocity_global_m_per_s": [25.0, 0.0],
+      "active_cycles": [35, 160],
+      "rcs_m2": 40.0
+    },
+    {
+      "name": "oncoming_car",
+      "type": "car",
+      "initial_position_global_m": [230.0, -3.8],
+      "velocity_global_m_per_s": [-20.0, 0.0],
+      "active_cycles": [55, 82],
+      "rcs_m2": 12.0
+    }
+  ],
+  "guardrails": [
+    {
+      "name": "right_guardrail",
+      "x_start_global_m": 0.0,
+      "x_end_global_m": 500.0,
+      "y_global_m": 8.5,
+      "spacing_m": 5.0,
+      "rcs_m2": 0.2
+    }
+  ]
+}

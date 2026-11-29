@@ -1,12 +1,12 @@
 .PHONY: build-cpu build-cuda build-run-cpu build-run-cuda unit-test-cpu \
-	unit-test-cuda benchmark-cpu benchmark-cuda cppcheck
+	unit-test-cuda benchmark-cpu benchmark-cuda run-demo cppcheck
 
 build-cpu:
-	cmake -S . -B build-cpu -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DRADARSIM_ENABLE_CUDA=OFF
+	cmake -S . -B build-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DRADARSIM_ENABLE_CUDA=OFF
 	cmake --build build-cpu
 
 build-cuda:
-	cmake -S . -B build-cuda -G Ninja -DRADARSIM_ENABLE_CUDA=ON
+	cmake -S . -B build-cuda -G Ninja -DCMAKE_BUILD_TYPE=Release -DRADARSIM_ENABLE_CUDA=ON
 	cmake --build build-cuda
 
 build-run-cpu: build-cpu
@@ -26,6 +26,18 @@ benchmark-cpu: build-cpu
 
 benchmark-cuda: build-cuda
 	./build-cuda/radarsim_benchmark --gpu
+
+run-demo:
+	@mkdir -p build-cpu
+	@if $(MAKE) --no-print-directory --silent build-cpu >build-cpu/run-demo-build.log 2>&1; then \
+		rm -f build-cpu/run-demo-build.log; \
+	else \
+		cat build-cpu/run-demo-build.log >&2; \
+		rm -f build-cpu/run-demo-build.log; \
+		exit 1; \
+	fi
+	@./build-cpu/radarsim --cpu --scenario scenarios/traffic_demo.json \
+		--output-svg demo/traffic_demo.svg
 
 cppcheck:
 	cppcheck --error-exitcode=1 --enable=warning,style,performance,portability --std=c++20 --language=c++ --suppress=missingIncludeSystem src

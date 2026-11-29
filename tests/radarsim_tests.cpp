@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include "radarsim.hpp"
+#include "dsp.hpp"
 
 #include <algorithm>
 #include <array>
@@ -113,17 +114,15 @@ TEST_CASE("FFT backend selection uses CPU or reports unavailable GPU") {
     for (std::size_t tx = 0; tx < config.num_tx; ++tx) {
       for (std::size_t slow = 0; slow < config.num_slow; ++slow) {
         for (std::size_t fast = 0; fast < config.num_fast; ++fast) {
-          const double phase =
-              0.1 * static_cast<double>(fast) +
-              0.03 * static_cast<double>(slow) +
-              0.17 * static_cast<double>(rx) +
-              0.29 * static_cast<double>(tx);
-          const double amplitude =
-              1.0 + 0.2 * static_cast<double>(rx) +
-              0.1 * static_cast<double>(tx);
-          cube(rx, tx, slow, fast) = {
-              static_cast<float>(amplitude * std::cos(phase)),
-              static_cast<float>(amplitude * std::sin(phase))};
+          const double phase = 0.1 * static_cast<double>(fast) +
+                               0.03 * static_cast<double>(slow) +
+                               0.17 * static_cast<double>(rx) +
+                               0.29 * static_cast<double>(tx);
+          const double amplitude = 1.0 + 0.2 * static_cast<double>(rx) +
+                                   0.1 * static_cast<double>(tx);
+          cube(rx, tx, slow,
+               fast) = {static_cast<float>(amplitude * std::cos(phase)),
+                        static_cast<float>(amplitude * std::sin(phase))};
         }
       }
     }
@@ -194,6 +193,72 @@ TEST_CASE("NCI sums power from every virtual channel") {
   }
 }
 
+TEST_CASE("RadarSignalProcessor produces detections and a point cloud") {
+  auto config = test_config();
+  radarsim::RadarCube cube(config.num_rx, config.num_tx, config.num_slow,
+                           config.num_fast);
+  radarsim::FastEngine engine;
+  const radarsim::Target target{
+      {12.0, 1.0, 0.0}, {-2.0, 0.0, 0.0}, 1.0};
+  engine.generate(config, std::span(&target, 1), 0.0, cube);
+
+  radarsim::RadarSignalProcessor processor(config, cube, {});
+  processor.run();
+
+  CHECK(processor.nci_spectrum().num_range > 0);
+  CHECK(processor.nci_spectrum().num_doppler == config.num_slow);
+  CHECK(processor.detections().size() == processor.point_cloud().size());
+
+  const auto point_cloud =
+      radarsim::process_point_cloud(config, cube);
+  CHECK(point_cloud.size() == processor.point_cloud().size());
+  for (const auto &point : point_cloud) {
+    CHECK(std::isfinite(point.x_m));
+    CHECK(std::isfinite(point.y_m));
+    CHECK(std::isfinite(point.z_m));
+  }
+}
+
+TEST_CASE("RadarSignalProcessor excludes the zero-range DC bin") {
+  const auto config = test_config();
+  radarsim::RadarCube cube(config.num_rx, config.num_tx, config.num_slow,
+                           config.num_fast);
+  std::fill(cube.samples().begin(), cube.samples().end(),
+            std::complex<float>{1.0F, 0.0F});
+
+  radarsim::RadarSignalProcessor processor(config, cube, {});
+  processor.run();
+
+  CHECK(processor.detections().empty());
+  CHECK(processor.point_cloud().empty());
+}
+
+TEST_CASE("TDM virtual array angle estimate accounts for channel ordering") {
+  radarsim::RadarConfig config;
+  config.enable_noise = false;
+  config.if_cutoff_hz = config.fs_hz / 2.0;
+  const radarsim::Target target{{6.0, 30.0, 0.0}, {}, 1.0};
+  radarsim::RadarCube cube(config.num_rx, config.num_tx, config.num_slow,
+                           config.num_fast);
+  radarsim::FastEngine engine;
+  engine.generate(config, std::span(&target, 1), 0.0, cube);
+
+  radarsim::RadarSignalProcessor processor(config, cube, {});
+  processor.run();
+
+  REQUIRE_FALSE(processor.detections().empty());
+  const auto strongest = std::max_element(
+      processor.detections().begin(), processor.detections().end(),
+      [](const auto &lhs, const auto &rhs) {
+        return lhs.power_w < rhs.power_w;
+      });
+  const auto detection_index = static_cast<std::size_t>(
+      strongest - processor.detections().begin());
+  const auto &point = processor.point_cloud()[detection_index];
+  CHECK(point.x_m == doctest::Approx(target.position_m.x).epsilon(0.20));
+  CHECK(point.y_m == doctest::Approx(target.position_m.y).epsilon(0.10));
+}
+
 TEST_CASE("fixed point and closed form retarded time agree") {
   const radarsim::Target target{{40.0, 2.0, 0.0}, {-60.0, -3.0, 0.0}, 1.0};
   const double iterative = radarsim::solve_reflection_time_fixed_point(
@@ -201,6 +266,25 @@ TEST_CASE("fixed point and closed form retarded time agree") {
   const double closed = radarsim::solve_reflection_time_closed_form(
       target, {0.0, 0.0, 0.0}, 0.02, 0.0);
   CHECK(iterative == doctest::Approx(closed).epsilon(1e-12));
+}
+
+TEST_CASE("retarded-time solver converges at late frame timestamps") {
+  const double frame_start = 188.0 * 0.07;
+  const double receive_time = frame_start + 29.0 * 3.0 * 60e-6;
+  const radarsim::Target guardrail{
+      {260.0 - 30.0 * frame_start, 8.5, 0.0}, {-30.0, 0.0, 0.0}, 0.2};
+  const radarsim::Vec3 rx{0.005844, 0.0, 0.0};
+
+  const double reflection_time = radarsim::solve_reflection_time_fixed_point(
+      guardrail, rx, receive_time, frame_start, 1e-15, 12);
+  const radarsim::Vec3 reflection_position =
+      guardrail.position_m +
+      guardrail.velocity_m_per_s * (reflection_time - frame_start);
+  const double next_iteration =
+      receive_time - radarsim::norm(reflection_position - rx) /
+                         radarsim::speed_of_light_m_per_s;
+
+  CHECK(std::abs(next_iteration - reflection_time) <= 4e-15);
 }
 
 TEST_CASE("static target range peak is within one range bin") {
@@ -447,7 +531,7 @@ TEST_CASE("thermal noise power matches kTB times noise figure") {
         doctest::Approx(config.noise_power_w()).epsilon(0.025));
 }
 
-TEST_CASE("seeded noise is deterministic") {
+TEST_CASE("seeded receiver noise is repeatable and changes by frame") {
   auto config = test_config();
   config.enable_noise = true;
   config.rng_seed = 42;
@@ -455,9 +539,14 @@ TEST_CASE("seeded noise is deterministic") {
                             config.num_fast);
   radarsim::RadarCube second(config.num_rx, config.num_tx, config.num_slow,
                              config.num_fast);
+  radarsim::RadarCube next_frame(config.num_rx, config.num_tx, config.num_slow,
+                                 config.num_fast);
   radarsim::FastEngine engine;
   engine.generate(config, {}, 0.0, first);
   engine.generate(config, {}, 0.0, second);
+  engine.generate(config, {}, 0.07, next_frame);
   CHECK(std::equal(first.samples().begin(), first.samples().end(),
                    second.samples().begin()));
+  CHECK_FALSE(std::equal(first.samples().begin(), first.samples().end(),
+                         next_frame.samples().begin()));
 }

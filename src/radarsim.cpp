@@ -1,6 +1,7 @@
 #include "radarsim.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -78,14 +79,15 @@ double beat_phase(const RadarConfig &config, double tau_s,
   return 2.0 * std::numbers::pi * std::remainder(cycles, 1.0);
 }
 
-void add_receiver_noise_and_filter(const RadarConfig &config,
-                                   RadarCube &output) {
+void add_receiver_noise_and_filter(const RadarConfig &config, RadarCube &output,
+                                   double frame_start) {
   const double alpha =
       config.if_cutoff_hz > 0.0 && config.if_cutoff_hz < config.fs_hz / 2.0
           ? 1.0 - std::exp(-2.0 * std::numbers::pi * config.if_cutoff_hz /
                            config.fs_hz)
           : 1.0;
-  std::mt19937_64 rng(config.rng_seed);
+  std::mt19937_64 rng(config.rng_seed ^
+                      std::bit_cast<std::uint64_t>(frame_start));
   const double component_sigma = std::sqrt(config.noise_power_w() / 2.0);
   std::normal_distribution<double> gaussian(0.0, component_sigma);
   const double adc_peak = std::sqrt(config.adc_full_scale_power_w / 2.0);
@@ -230,7 +232,7 @@ void generate_impl(const RadarConfig &config, std::span<const Target> targets,
       }
     }
   }
-  add_receiver_noise_and_filter(config, output);
+  add_receiver_noise_and_filter(config, output, frame_start);
 }
 
 } // namespace
@@ -269,8 +271,7 @@ double RadarConfig::frame_duration_s() const {
   return static_cast<double>(num_slow) * effective_chirp_repetition_s();
 }
 double RadarConfig::frame_start_time_s(std::size_t frame_index) const {
-  const double start_time =
-      static_cast<double>(frame_index) * frame_period_s;
+  const double start_time = static_cast<double>(frame_index) * frame_period_s;
   if (!std::isfinite(start_time)) {
     throw std::overflow_error("Frame start time is not finite");
   }
@@ -360,11 +361,15 @@ double solve_reflection_time_fixed_point(const Target &target, const Vec3 &rx,
       norm(target_position(target, receive_time, frame_start) - rx) /
           speed_of_light_m_per_s;
   for (std::size_t iteration = 0; iteration < max_iterations; ++iteration) {
+    const double time_scale =
+        std::max({1.0, std::abs(receive_time), std::abs(reflection_time)});
+    const double effective_tolerance = std::max(
+        tolerance, std::numeric_limits<double>::epsilon() * time_scale);
     const double next =
         receive_time -
         norm(target_position(target, reflection_time, frame_start) - rx) /
             speed_of_light_m_per_s;
-    if (std::abs(next - reflection_time) <= tolerance) {
+    if (std::abs(next - reflection_time) <= effective_tolerance) {
       return next;
     }
     reflection_time = next;

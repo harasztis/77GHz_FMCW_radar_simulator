@@ -29,11 +29,16 @@ jobs:
       - name: Run CPU simulator
         run: make build-run-cpu
 
+      - name: Run C++ scenario demo
+        run: make run-demo
+
       - name: clang-tidy
-        run: clang-tidy -p build-cpu src/main.cpp '--warnings-as-errors=*'
+        run: clang-tidy -p build-cpu src/main.cpp src/scenario.cpp '--warnings-as-errors=*'
 
       - name: clang-format
-        run: clang-format --dry-run --Werror src/main.cpp
+        run: >-
+          clang-format --dry-run --Werror src/main.cpp src/scenario.cpp
+          src/scenario.hpp tests/scenario_tests.cpp
 
       - name: cppcheck
         run: make cppcheck

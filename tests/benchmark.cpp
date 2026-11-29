@@ -1,4 +1,5 @@
 #include "radarsim.hpp"
+#include "dsp.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -76,6 +77,20 @@ int main(int argc, char **argv) {
   const double dsp_time_ms = measure_per_frame_ms([&] {
     (void)radarsim::process_range_doppler(config, cube, dsp);
   });
+  for (std::size_t run = 0; run < warmup_runs; ++run) {
+    (void)radarsim::process_point_cloud(config, cube, dsp);
+  }
+  const double point_cloud_dsp_time_ms = measure_per_frame_ms([&] {
+    (void)radarsim::process_point_cloud(config, cube, dsp);
+  });
+  radarsim::RadarSignalProcessor stage_processor(config, cube, dsp);
+  stage_processor.run_frontend();
+  for (std::size_t run = 0; run < warmup_runs; ++run) {
+    stage_processor.run_backend();
+  }
+  const double backend_dsp_time_ms = measure_per_frame_ms([&] {
+    stage_processor.run_backend();
+  });
 
   std::cout << std::fixed << std::setprecision(2) << "FFT backend: "
             << (backend == radarsim::ComputeBackend::GPU ? "CUDA/cuFFT"
@@ -89,6 +104,9 @@ int main(int argc, char **argv) {
             << config.frame_period_s * 1.0e3 << " ms"
             << "\nAcquisition duration: "
             << config.frame_duration_s() * 1.0e3 << " ms"
-            << "\nDSP time: " << dsp_time_ms << " ms/frame\n";
+            << "\nRange-Doppler DSP time: " << dsp_time_ms << " ms/frame"
+            << "\nBackend DSP time: " << backend_dsp_time_ms << " ms/frame"
+            << "\nFull point-cloud DSP time: " << point_cloud_dsp_time_ms
+            << " ms/frame\n";
   return 0;
 }

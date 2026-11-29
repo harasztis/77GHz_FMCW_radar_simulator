@@ -9,7 +9,8 @@
     "--gpus=all",
     "--cap-add=SYS_PTRACE",
     "--security-opt",
-    "seccomp=unconfined"
+    "seccomp=unconfined",
+    "--network=host"
   ],
   "containerEnv": {
     "NVIDIA_VISIBLE_DEVICES": "all",

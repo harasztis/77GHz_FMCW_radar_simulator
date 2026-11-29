@@ -16,6 +16,7 @@ target_include_directories(pocketfft INTERFACE
 
 add_library(radarsim_core
     src/radarsim.cpp
+    src/scenario.cpp
     src/dsp.cpp
     src/cuda_fft_stub.cpp)
 add_library(radarsim::core ALIAS radarsim_core)
@@ -69,7 +70,9 @@ if(RADARSIM_BUILD_TESTS AND BUILD_TESTING)
         GIT_TAG v2.4.11
         GIT_SHALLOW TRUE)
     FetchContent_MakeAvailable(doctest)
-    add_executable(radarsim_tests tests/radarsim_tests.cpp)
+    add_executable(radarsim_tests
+        tests/radarsim_tests.cpp
+        tests/scenario_tests.cpp)
     target_link_libraries(radarsim_tests PRIVATE radarsim::core doctest::doctest)
     target_compile_features(radarsim_tests PRIVATE cxx_std_20)
     add_test(NAME radarsim_tests COMMAND radarsim_tests)

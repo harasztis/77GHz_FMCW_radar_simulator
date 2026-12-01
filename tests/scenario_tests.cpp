@@ -236,12 +236,11 @@ TEST_CASE("range-Doppler detection extraction suppresses the noise floor") {
   CHECK(detections[0].power_w == doctest::Approx(100.0));
 }
 
-TEST_CASE("point-cloud detections use the top-down plot coordinate convention") {
-  const radarsim::PointCloud point_cloud{
-      {3.0, 10.0, 2.0, -1.0, 5.0, 7.0}};
+TEST_CASE(
+    "point-cloud detections use the top-down plot coordinate convention") {
+  const radarsim::PointCloud point_cloud{{3.0, 10.0, 2.0, -1.0, 5.0, 7.0}};
 
-  const auto detections =
-      radarsim::demo::extract_radar_detections(point_cloud);
+  const auto detections = radarsim::demo::extract_radar_detections(point_cloud);
 
   REQUIRE(detections.size() == 1);
   CHECK(detections[0].x_m == doctest::Approx(10.0));
@@ -250,9 +249,8 @@ TEST_CASE("point-cloud detections use the top-down plot coordinate convention") 
 }
 
 TEST_CASE("point-cloud output filters detections outside the scenario FOV") {
-  const radarsim::PointCloud point_cloud{
-      {9.0, 0.0, 0.0, 0.0, 0.0, 20.0},
-      {3.0, 10.0, 0.0, 0.0, 0.0, 10.0}};
+  const radarsim::PointCloud point_cloud{{9.0, 0.0, 0.0, 0.0, 0.0, 20.0},
+                                         {3.0, 10.0, 0.0, 0.0, 0.0, 10.0}};
 
   const auto detections =
       radarsim::demo::extract_radar_detections(point_cloud, 64, 120.0);

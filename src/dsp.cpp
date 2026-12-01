@@ -165,13 +165,9 @@ void RadarSignalProcessor::run() {
   run_backend();
 }
 
-void RadarSignalProcessor::run_frontend() {
-  radar_frontend();
-}
+void RadarSignalProcessor::run_frontend() { radar_frontend(); }
 
-void RadarSignalProcessor::run_backend() {
-  radar_backend();
-}
+void RadarSignalProcessor::run_backend() { radar_backend(); }
 
 void RadarSignalProcessor::radar_frontend() {
   load_time_signal();
@@ -247,16 +243,16 @@ void RadarSignalProcessor::resolve_array_geometry() {
     const std::size_t tx = channel % config_.num_tx;
     return config_.rx_positions_m[rx] + config_.tx_positions_m[tx];
   };
-  std::stable_sort(
-      virtual_array_channels_.begin(), virtual_array_channels_.end(),
-      [&virtual_position](std::size_t lhs, std::size_t rhs) {
-        const Vec3 left = virtual_position(lhs);
-        const Vec3 right = virtual_position(rhs);
-        if (left.z != right.z) {
-          return left.z < right.z;
-        }
-        return left.x < right.x;
-      });
+  std::stable_sort(virtual_array_channels_.begin(),
+                   virtual_array_channels_.end(),
+                   [&virtual_position](std::size_t lhs, std::size_t rhs) {
+                     const Vec3 left = virtual_position(lhs);
+                     const Vec3 right = virtual_position(rhs);
+                     if (left.z != right.z) {
+                       return left.z < right.z;
+                     }
+                     return left.x < right.x;
+                   });
 }
 
 void RadarSignalProcessor::build_windows() {
@@ -450,7 +446,8 @@ double RadarSignalProcessor::estimate_noise_gos(
                    training_cells.end());
   const double lower = training_cells[low];
   std::nth_element(training_cells.begin(),
-                   training_cells.begin() + static_cast<std::ptrdiff_t>(high - 1),
+                   training_cells.begin() +
+                       static_cast<std::ptrdiff_t>(high - 1),
                    training_cells.end());
   const double upper = training_cells[high - 1];
 
@@ -476,11 +473,9 @@ double RadarSignalProcessor::estimate_noise_gos(
   const auto interval_take = [](std::size_t below, std::size_t equal,
                                 std::size_t low_rank, std::size_t high_rank) {
     const std::size_t take_before =
-        std::clamp(low_rank - std::min(low_rank, below), std::size_t{0},
-                   equal);
-    const std::size_t take_through =
-        std::clamp(high_rank - std::min(high_rank, below), std::size_t{0},
-                   equal);
+        std::clamp(low_rank - std::min(low_rank, below), std::size_t{0}, equal);
+    const std::size_t take_through = std::clamp(
+        high_rank - std::min(high_rank, below), std::size_t{0}, equal);
     return take_through - take_before;
   };
   const std::size_t lower_take =
@@ -495,8 +490,7 @@ void RadarSignalProcessor::local_max_detection() {
   detections_.clear();
   const double relative_floor =
       backend_.cfar.doppler_sidelobe_rejection_db > 0.0
-          ? std::pow(10.0,
-                     -backend_.cfar.doppler_sidelobe_rejection_db / 10.0)
+          ? std::pow(10.0, -backend_.cfar.doppler_sidelobe_rejection_db / 10.0)
           : 0.0;
   for (std::size_t range = 0; range < num_range_; ++range) {
     if (range == 0) {
@@ -510,9 +504,9 @@ void RadarSignalProcessor::local_max_detection() {
     const double minimum_power = row_peak * relative_floor;
     for (std::size_t doppler = 0; doppler < fft_slow_; ++doppler) {
       const std::size_t index = cell_index(range, doppler);
-      const bool is_detection =
-          cfar_exceeded_[index] && nci_.power_w[index] >= minimum_power &&
-          is_local_maximum(range, doppler);
+      const bool is_detection = cfar_exceeded_[index] &&
+                                nci_.power_w[index] >= minimum_power &&
+                                is_local_maximum(range, doppler);
       if (is_detection) {
         detections_.push_back(make_detection(range, doppler));
       }
@@ -605,14 +599,12 @@ RadarSignalProcessor::gather_virtual_array(const Detection &detection) const {
     const std::size_t tx = channel % config_.num_tx;
     const double tx_slot =
         config_.mimo_mode == MimoMode::Tdm ? static_cast<double>(tx) : 0.0;
-    const double tx_phase =
-        2.0 * std::numbers::pi * doppler_hz * tx_slot *
-        config_.chirp_repetition_s;
+    const double tx_phase = 2.0 * std::numbers::pi * doppler_hz * tx_slot *
+                            config_.chirp_repetition_s;
     const std::size_t offset =
         (channel * num_range_ + detection.range_bin) * fft_slow_;
     grid[row * backend_.angle.azimuth_fft_size + column] =
-        doppler_fft_[offset + doppler_bin] *
-        std::polar(1.0, -tx_phase);
+        doppler_fft_[offset + doppler_bin] * std::polar(1.0, -tx_phase);
   }
   return grid;
 }
@@ -686,9 +678,8 @@ RangeDopplerResult process_range_doppler(const RadarConfig &config,
   return processor.nci_spectrum();
 }
 
-PointCloud process_point_cloud(const RadarConfig &config,
-                               const RadarCube &cube, DspConfig dsp,
-                               const BackendConfig &backend) {
+PointCloud process_point_cloud(const RadarConfig &config, const RadarCube &cube,
+                               DspConfig dsp, const BackendConfig &backend) {
   RadarSignalProcessor processor(config, cube, dsp, backend);
   processor.run();
   return processor.point_cloud();

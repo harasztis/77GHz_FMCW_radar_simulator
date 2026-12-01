@@ -1,6 +1,6 @@
+#include "dsp.hpp"
 #include "radarsim.hpp"
 #include "scenario.hpp"
-#include "dsp.hpp"
 
 #include <algorithm>
 #include <array>
@@ -179,25 +179,24 @@ int main(int argc, char **argv) {
       }
     }
     pending_frame_index = frame;
-    pending_dsp = std::async(std::launch::async,
-                             [&config, dsp, backend, cube,
-                              retain_nci_spectrum] {
-      radarsim::RadarSignalProcessor processor(config, *cube, dsp, backend);
-      processor.run();
-      ProcessedRadarFrame result;
-      result.point_cloud = processor.point_cloud();
-      if (retain_nci_spectrum) {
-        result.nci_spectrum = processor.nci_spectrum();
-      }
-      return result;
-    });
+    pending_dsp = std::async(
+        std::launch::async, [&config, dsp, backend, cube, retain_nci_spectrum] {
+          radarsim::RadarSignalProcessor processor(config, *cube, dsp, backend);
+          processor.run();
+          ProcessedRadarFrame result;
+          result.point_cloud = processor.point_cloud();
+          if (retain_nci_spectrum) {
+            result.nci_spectrum = processor.nci_spectrum();
+          }
+          return result;
+        });
   }
   if (pending_dsp.valid()) {
     auto processed = pending_dsp.get();
     if (scenario.has_value()) {
       scenario_frames[pending_frame_index].radar_detections =
-          radarsim::demo::extract_radar_detections(
-              processed.point_cloud, 64, scenario->field_of_view_deg);
+          radarsim::demo::extract_radar_detections(processed.point_cloud, 64,
+                                                   scenario->field_of_view_deg);
       scenario_frames[pending_frame_index].nci_spectrum =
           std::move(processed.nci_spectrum);
     }

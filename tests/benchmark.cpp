@@ -1,5 +1,5 @@
-#include "radarsim.hpp"
 #include "dsp.hpp"
+#include "radarsim.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -8,9 +8,7 @@
 #include <string_view>
 #include <vector>
 
-namespace {
-
-} // namespace
+namespace {} // namespace
 
 int main(int argc, char **argv) {
   radarsim::ComputeBackend backend = radarsim::ComputeBackend::CPU;
@@ -54,11 +52,10 @@ int main(int argc, char **argv) {
       for (std::size_t frame = 0; frame < frames_per_sample; ++frame) {
         operation();
       }
-      samples.push_back(
-          std::chrono::duration<double, std::milli>(
-              std::chrono::steady_clock::now() - start)
-              .count() /
-          static_cast<double>(frames_per_sample));
+      samples.push_back(std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - start)
+                            .count() /
+                        static_cast<double>(frames_per_sample));
     }
     std::sort(samples.begin(), samples.end());
     return samples[samples.size() / 2];
@@ -74,38 +71,34 @@ int main(int argc, char **argv) {
   for (std::size_t run = 0; run < warmup_runs; ++run) {
     (void)radarsim::process_range_doppler(config, cube, dsp);
   }
-  const double dsp_time_ms = measure_per_frame_ms([&] {
-    (void)radarsim::process_range_doppler(config, cube, dsp);
-  });
+  const double dsp_time_ms = measure_per_frame_ms(
+      [&] { (void)radarsim::process_range_doppler(config, cube, dsp); });
   for (std::size_t run = 0; run < warmup_runs; ++run) {
     (void)radarsim::process_point_cloud(config, cube, dsp);
   }
-  const double point_cloud_dsp_time_ms = measure_per_frame_ms([&] {
-    (void)radarsim::process_point_cloud(config, cube, dsp);
-  });
+  const double point_cloud_dsp_time_ms = measure_per_frame_ms(
+      [&] { (void)radarsim::process_point_cloud(config, cube, dsp); });
   radarsim::RadarSignalProcessor stage_processor(config, cube, dsp);
   stage_processor.run_frontend();
   for (std::size_t run = 0; run < warmup_runs; ++run) {
     stage_processor.run_backend();
   }
-  const double backend_dsp_time_ms = measure_per_frame_ms([&] {
-    stage_processor.run_backend();
-  });
+  const double backend_dsp_time_ms =
+      measure_per_frame_ms([&] { stage_processor.run_backend(); });
 
   std::cout << std::fixed << std::setprecision(2) << "FFT backend: "
             << (backend == radarsim::ComputeBackend::GPU ? "CUDA/cuFFT"
                                                          : "CPU/PocketFFT")
             << "\nRadarCube samples: " << std::setprecision(0) << cube.size()
             << "\nNCI channels: " << config.num_rx * config.num_tx
-            << std::setprecision(2)
-            << "\nModulation (" << targets.size()
+            << std::setprecision(2) << "\nModulation (" << targets.size()
             << " targets): " << modulation_time_ms << " ms/frame"
-            << "\nFrame period (cycle time): "
-            << config.frame_period_s * 1.0e3 << " ms"
-            << "\nAcquisition duration: "
-            << config.frame_duration_s() * 1.0e3 << " ms"
-            << "\nRange-Doppler DSP time: " << dsp_time_ms << " ms/frame"
-            << "\nBackend DSP time: " << backend_dsp_time_ms << " ms/frame"
+            << "\nFrame period (cycle time): " << config.frame_period_s * 1.0e3
+            << " ms"
+            << "\nAcquisition duration: " << config.frame_duration_s() * 1.0e3
+            << " ms" << "\nRange-Doppler DSP time: " << dsp_time_ms
+            << " ms/frame" << "\nBackend DSP time: " << backend_dsp_time_ms
+            << " ms/frame"
             << "\nFull point-cloud DSP time: " << point_cloud_dsp_time_ms
             << " ms/frame\n";
   return 0;

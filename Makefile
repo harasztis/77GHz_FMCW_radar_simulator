@@ -38,6 +38,10 @@ run-demo:
 	fi
 	@./build-cpu/radarsim --cpu --scenario scenarios/traffic_demo.json \
 		--output-svg demo/traffic_demo.svg
+	@./build-cpu/radarsim --cpu --scenario scenarios/approaching_point.json \
+		--output-svg demo/approaching_point.svg
+	@./build-cpu/radarsim --cpu --scenario scenarios/azimuth_sweep.json \
+		--output-svg demo/azimuth_sweep.svg
 
 cppcheck:
 	cppcheck --error-exitcode=1 --enable=warning,style,performance,portability --std=c++20 --language=c++ --suppress=missingIncludeSystem src

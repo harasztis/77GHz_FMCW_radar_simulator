@@ -480,9 +480,8 @@ std::string heatmap_color(std::uint8_t level) {
     if (level <= stops[index][0]) {
       const auto &lower = stops[index - 1];
       const auto &upper = stops[index];
-      const double fraction =
-          static_cast<double>(level - lower[0]) /
-          static_cast<double>(upper[0] - lower[0]);
+      const double fraction = static_cast<double>(level - lower[0]) /
+                              static_cast<double>(upper[0] - lower[0]);
       const auto channel = [fraction](int from, int to) {
         return static_cast<int>(
             std::lround(static_cast<double>(from) +
@@ -906,8 +905,7 @@ extract_radar_detections(const RangeDopplerResult &range_doppler,
 
 std::vector<RadarDetection>
 extract_radar_detections(const PointCloud &point_cloud,
-                         std::size_t max_detections,
-                         double field_of_view_deg) {
+                         std::size_t max_detections, double field_of_view_deg) {
   if (max_detections == 0) {
     return {};
   }
@@ -926,12 +924,10 @@ extract_radar_detections(const PointCloud &point_cloud,
                                  field_of_view_deg)) {
       continue;
     }
-    const double range_m =
-        std::sqrt(point.x_m * point.x_m + point.y_m * point.y_m +
-                  point.z_m * point.z_m);
-    detections.push_back({range_m, point.velocity_m_per_s, 0.0,
-                          point.y_m, point.x_m, point.z_m,
-                          point.rcs_dbsm, point.snr_db});
+    const double range_m = std::sqrt(
+        point.x_m * point.x_m + point.y_m * point.y_m + point.z_m * point.z_m);
+    detections.push_back({range_m, point.velocity_m_per_s, 0.0, point.y_m,
+                          point.x_m, point.z_m, point.rcs_dbsm, point.snr_db});
     if (detections.size() == max_detections) {
       break;
     }
@@ -942,8 +938,7 @@ extract_radar_detections(const PointCloud &point_cloud,
 bool write_point_cloud_svg(const std::filesystem::path &path,
                            const Scenario &scenario,
                            const std::vector<ScenarioFrame> &frames,
-                           const RadarConfig &,
-                           std::string &error) {
+                           const RadarConfig &, std::string &error) {
   if (frames.empty() || frames.size() != scenario.cycles ||
       frames.front().points.empty()) {
     error = "point-cloud visualization requires generated scenario frames";
@@ -959,8 +954,8 @@ bool write_point_cloud_svg(const std::filesystem::path &path,
     return false;
   }
   const bool has_nci_spectrum = frames.front().nci_spectrum.has_value();
-  const bool inconsistent_nci_spectra =
-      std::any_of(frames.begin(), frames.end(), [has_nci_spectrum](const auto &frame) {
+  const bool inconsistent_nci_spectra = std::any_of(
+      frames.begin(), frames.end(), [has_nci_spectrum](const auto &frame) {
         return frame.nci_spectrum.has_value() != has_nci_spectrum;
       });
   if (inconsistent_nci_spectra) {
@@ -1002,9 +997,9 @@ bool write_point_cloud_svg(const std::filesystem::path &path,
         error = "scenario NCI spectrum contains non-finite values";
         return false;
       }
-      max_nci_db = std::max(
-          max_nci_db,
-          *std::max_element(spectrum.power_db.begin(), spectrum.power_db.end()));
+      max_nci_db =
+          std::max(max_nci_db, *std::max_element(spectrum.power_db.begin(),
+                                                 spectrum.power_db.end()));
     }
   }
 
@@ -1107,11 +1102,10 @@ bool write_point_cloud_svg(const std::filesystem::path &path,
       std::vector<std::uint8_t> levels;
       levels.reserve(nci_range_count * nci_doppler_count);
       for (const double power_db : frame.nci_spectrum->power_db) {
-        const double normalized =
-            std::clamp((power_db - nci_min_db) / nci_dynamic_range_db, 0.0,
-                       1.0);
-        levels.push_back(static_cast<std::uint8_t>(
-            std::lround(normalized * 255.0)));
+        const double normalized = std::clamp(
+            (power_db - nci_min_db) / nci_dynamic_range_db, 0.0, 1.0);
+        levels.push_back(
+            static_cast<std::uint8_t>(std::lround(normalized * 255.0)));
       }
       nci_frame_levels.push_back(std::move(levels));
     }
@@ -1199,11 +1193,12 @@ bool write_point_cloud_svg(const std::filesystem::path &path,
          "<stop offset=\"100%\" stop-color=\"rgb(238,150,75)\"/>"
          "</linearGradient></defs>\n"
       << "<rect x=\"" << nci_panel_left << "\" y=\"" << nci_panel_top
-      << "\" width=\"" << nci_panel_width << "\" height=\""
-      << nci_panel_height << "\" fill=\"#182630\"/>\n"
+      << "\" width=\"" << nci_panel_width << "\" height=\"" << nci_panel_height
+      << "\" fill=\"#182630\"/>\n"
       << "<text class=\"subtitle\" x=\""
       << nci_panel_left + nci_panel_width / 2.0
-      << "\" y=\"108\" text-anchor=\"middle\">NCI Range-Doppler spectrum</text>\n"
+      << "\" y=\"108\" text-anchor=\"middle\">NCI Range-Doppler "
+         "spectrum</text>\n"
       << "<text id=\"nci-cycle-readout\" class=\"nci-tick\" x=\""
       << nci_panel_left + nci_panel_width - 10.0
       << "\" y=\"137\" text-anchor=\"end\">Cycle 1</text>\n";
@@ -1222,49 +1217,48 @@ bool write_point_cloud_svg(const std::filesystem::path &path,
         const double cell_y =
             nci_plot_top +
             static_cast<double>(nci_range_count - 1 - range) * cell_height;
-        output << "<rect class=\"nci-cell\" data-index=\"" << index
-               << "\" x=\"" << cell_x << "\" y=\"" << cell_y
-               << "\" width=\"" << cell_width + 0.02 << "\" height=\""
-               << cell_height + 0.02 << "\" fill=\""
-               << heatmap_color(initial_levels[index]) << "\"/>\n";
+        output << "<rect class=\"nci-cell\" data-index=\"" << index << "\" x=\""
+               << cell_x << "\" y=\"" << cell_y << "\" width=\""
+               << cell_width + 0.02 << "\" height=\"" << cell_height + 0.02
+               << "\" fill=\"" << heatmap_color(initial_levels[index])
+               << "\"/>\n";
       }
     }
     output << "</g>\n";
     for (std::size_t step = 0; step <= 5; ++step) {
-      const auto range_index = static_cast<std::size_t>(std::lround(
-          static_cast<double>(step) *
-          static_cast<double>(nci_range_count - 1) / 5.0));
+      const auto range_index = static_cast<std::size_t>(
+          std::lround(static_cast<double>(step) *
+                      static_cast<double>(nci_range_count - 1) / 5.0));
       const double range_y =
           nci_plot_top +
           static_cast<double>(nci_range_count - 1 - range_index) * cell_height;
-      output << "<line class=\"nci-grid\" x1=\"" << nci_plot_left
-             << "\" y1=\"" << range_y << "\" x2=\""
-             << nci_plot_left + nci_plot_width << "\" y2=\"" << range_y
-             << "\"/><text class=\"nci-tick\" x=\"" << nci_plot_left - 10.0
-             << "\" y=\"" << range_y + 4.0
+      output << "<line class=\"nci-grid\" x1=\"" << nci_plot_left << "\" y1=\""
+             << range_y << "\" x2=\"" << nci_plot_left + nci_plot_width
+             << "\" y2=\"" << range_y << "\"/><text class=\"nci-tick\" x=\""
+             << nci_plot_left - 10.0 << "\" y=\"" << range_y + 4.0
              << "\" text-anchor=\"end\">"
              << frames.front().nci_spectrum->range_axis_m[range_index]
              << "</text>\n";
 
-      const auto doppler_index = static_cast<std::size_t>(std::lround(
-          static_cast<double>(step) *
-          static_cast<double>(nci_doppler_count - 1) / 5.0));
+      const auto doppler_index = static_cast<std::size_t>(
+          std::lround(static_cast<double>(step) *
+                      static_cast<double>(nci_doppler_count - 1) / 5.0));
       const double doppler_x =
           nci_plot_left +
           (static_cast<double>(doppler_index) + 0.5) * cell_width;
-      output << "<line class=\"nci-grid\" x1=\"" << doppler_x
-             << "\" y1=\"" << nci_plot_top << "\" x2=\"" << doppler_x
-             << "\" y2=\"" << nci_plot_top + nci_plot_height
-             << "\"/><text class=\"nci-tick\" x=\"" << doppler_x
-             << "\" y=\"" << nci_plot_top + nci_plot_height + 20.0
-             << "\" text-anchor=\"middle\">"
-             << frames.front().nci_spectrum->velocity_axis_m_per_s[doppler_index]
-             << "</text>\n";
+      output
+          << "<line class=\"nci-grid\" x1=\"" << doppler_x << "\" y1=\""
+          << nci_plot_top << "\" x2=\"" << doppler_x << "\" y2=\""
+          << nci_plot_top + nci_plot_height
+          << "\"/><text class=\"nci-tick\" x=\"" << doppler_x << "\" y=\""
+          << nci_plot_top + nci_plot_height + 20.0
+          << "\" text-anchor=\"middle\">"
+          << frames.front().nci_spectrum->velocity_axis_m_per_s[doppler_index]
+          << "</text>\n";
     }
     output << "<rect x=\"" << nci_plot_left << "\" y=\"" << nci_plot_top
            << "\" width=\"" << nci_plot_width << "\" height=\""
-           << nci_plot_height
-           << "\" fill=\"none\" stroke=\"#71818c\"/>\n"
+           << nci_plot_height << "\" fill=\"none\" stroke=\"#71818c\"/>\n"
            << "<text class=\"axis-label\" x=\""
            << nci_plot_left + nci_plot_width / 2.0 << "\" y=\""
            << nci_plot_top + nci_plot_height + 48.0
@@ -1275,19 +1269,16 @@ bool write_point_cloud_svg(const std::filesystem::path &path,
            << ") rotate(-90)\" text-anchor=\"middle\">Range (m)</text>\n"
            << "<rect x=\"" << nci_colorbar_left << "\" y=\"" << nci_plot_top
            << "\" width=\"" << nci_colorbar_width << "\" height=\""
-           << nci_plot_height
-           << "\" fill=\"url(#nci-color-scale)\"/>\n"
+           << nci_plot_height << "\" fill=\"url(#nci-color-scale)\"/>\n"
            << "<text class=\"nci-tick\" x=\""
            << nci_colorbar_left + nci_colorbar_width + 6.0 << "\" y=\""
            << nci_plot_top + 4.0 << "\">0 dB</text>\n"
            << "<text class=\"nci-tick\" x=\""
            << nci_colorbar_left + nci_colorbar_width + 6.0 << "\" y=\""
-           << nci_plot_top + nci_plot_height / 2.0
-           << "\">-25 dB</text>\n"
+           << nci_plot_top + nci_plot_height / 2.0 << "\">-25 dB</text>\n"
            << "<text class=\"nci-tick\" x=\""
            << nci_colorbar_left + nci_colorbar_width + 6.0 << "\" y=\""
-           << nci_plot_top + nci_plot_height
-           << "\">-50 dB</text>\n";
+           << nci_plot_top + nci_plot_height << "\">-50 dB</text>\n";
   } else {
     output << "<text class=\"subtitle\" x=\""
            << nci_panel_left + nci_panel_width / 2.0 << "\" y=\"380\" "
@@ -1297,15 +1288,15 @@ bool write_point_cloud_svg(const std::filesystem::path &path,
   std::vector<double> x_ticks;
   std::vector<double> y_ticks;
   for (std::size_t step = 0; step <= grid_steps; ++step) {
-    x_ticks.push_back(min_x + (max_x - min_x) *
-                                  static_cast<double>(step) / grid_steps);
-    y_ticks.push_back(min_y + (max_y - min_y) *
-                                  static_cast<double>(step) / grid_steps);
+    x_ticks.push_back(min_x +
+                      (max_x - min_x) * static_cast<double>(step) / grid_steps);
+    y_ticks.push_back(min_y +
+                      (max_y - min_y) * static_cast<double>(step) / grid_steps);
   }
   const auto include_zero_tick = [](std::vector<double> &ticks) {
-    const auto zero_tick = std::find_if(
-        ticks.begin(), ticks.end(),
-        [](double tick) { return std::abs(tick) < 1e-9; });
+    const auto zero_tick =
+        std::find_if(ticks.begin(), ticks.end(),
+                     [](double tick) { return std::abs(tick) < 1e-9; });
     if (zero_tick == ticks.end()) {
       ticks.push_back(0.0);
     } else {
@@ -1331,12 +1322,11 @@ bool write_point_cloud_svg(const std::filesystem::path &path,
     const double y_pixel = screen_y(y_m);
     if (y_m != 0.0) {
       output << "<line class=\"grid\" x1=\"" << plot_left << "\" y1=\""
-             << y_pixel << "\" x2=\"" << plot_left + plot_width
-             << "\" y2=\"" << y_pixel << "\"/>";
+             << y_pixel << "\" x2=\"" << plot_left + plot_width << "\" y2=\""
+             << y_pixel << "\"/>";
     }
     output << "<text class=\"tick\" x=\"" << offset_x - 12.0 << "\" y=\""
-           << y_pixel + 5.0 << "\" text-anchor=\"end\">" << y_m
-           << "</text>\n";
+           << y_pixel + 5.0 << "\" text-anchor=\"end\">" << y_m << "</text>\n";
   }
   output << "<text class=\"axis-label\" x=\"" << plot_left + plot_width / 2.0
          << "\" y=\"" << plot_top + height - 14.0
@@ -1365,8 +1355,7 @@ bool write_point_cloud_svg(const std::filesystem::path &path,
   output << "<rect class=\"ego-vehicle\" x=\""
          << screen_x(-ego_vehicle_length_m) << "\" y=\""
          << screen_y(ego_vehicle_width_m / 2.0) << "\" width=\""
-         << screen_x(0.0) - screen_x(-ego_vehicle_length_m)
-         << "\" height=\""
+         << screen_x(0.0) - screen_x(-ego_vehicle_length_m) << "\" height=\""
          << screen_y(-ego_vehicle_width_m / 2.0) -
                 screen_y(ego_vehicle_width_m / 2.0)
          << "\" rx=\"2\"><title>Ego vehicle; front bumper at (0, 0), heading "
@@ -1385,12 +1374,12 @@ bool write_point_cloud_svg(const std::filesystem::path &path,
              << screen_x(first_point.target.position_m.x +
                          target_vehicle_length_m / 2.0) -
                     screen_x(first_point.target.position_m.x -
-                              target_vehicle_length_m / 2.0)
+                             target_vehicle_length_m / 2.0)
              << "\" height=\""
              << screen_y(first_point.target.position_m.y -
                          target_vehicle_width_m / 2.0) -
                     screen_y(first_point.target.position_m.y +
-                              target_vehicle_width_m / 2.0)
+                             target_vehicle_width_m / 2.0)
              << "\" rx=\"2\" opacity=\"" << (visible(first_point) ? 0.9 : 0.0)
              << "\"><title>";
     } else {
@@ -1485,12 +1474,11 @@ bool write_point_cloud_svg(const std::filesystem::path &path,
         first_detection == nullptr ? 0.0 : first_detection->z_m;
     const double first_snr =
         first_detection == nullptr ? 0.0 : first_detection->snr_db;
-    output << "<circle class=\"radar-detection\" cx=\""
-           << screen_x(first_x) << "\" cy=\""
-           << screen_y(first_y) << "\" r=\"4\" opacity=\""
+    output << "<circle class=\"radar-detection\" cx=\"" << screen_x(first_x)
+           << "\" cy=\"" << screen_y(first_y) << "\" r=\"4\" opacity=\""
            << (first_detection == nullptr ? 0.0 : 0.9)
-           << "\"><title>Measured point (" << first_x << ", " << first_y
-           << ", " << first_z << ") m, radial velocity " << first_velocity
+           << "\"><title>Measured point (" << first_x << ", " << first_y << ", "
+           << first_z << ") m, radial velocity " << first_velocity
            << " m/s, SNR " << first_snr << " dB</title>";
     if (frames.size() > 1) {
       const auto write_detection_animation = [&](std::string_view attribute,

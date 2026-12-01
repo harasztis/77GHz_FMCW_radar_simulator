@@ -162,8 +162,7 @@ private:
   PointCloud point_cloud_;
 };
 
-PointCloud process_point_cloud(const RadarConfig &config,
-                               const RadarCube &cube,
+PointCloud process_point_cloud(const RadarConfig &config, const RadarCube &cube,
                                DspConfig dsp = {},
                                const BackendConfig &backend = {});
 

@@ -1,0 +1,22 @@
+{
+  "cycles": 101,
+  "frame_period_ms": 70.0,
+  "field_of_view_deg": 120.0,
+  "ego": {
+    "initial_position_global_m": [0.0, 0.0],
+    "velocity_global_m_per_s": [0.0, 0.0]
+  },
+  "rcs_jitter_sigma_db": 0.0,
+  "rcs_jitter_limit_db": 0.0,
+  "seed": 123,
+  "targets": [
+    {
+      "name": "approaching_point",
+      "type": "pedestrian",
+      "initial_position_global_m": [30.0, 0.0],
+      "final_position_global_m": [16.0, 0.0],
+      "velocity_global_m_per_s": [-2.0, 0.0],
+      "rcs_m2": 5.0
+    }
+  ]
+}

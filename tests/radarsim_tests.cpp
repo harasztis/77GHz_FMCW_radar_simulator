@@ -1,8 +1,8 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
-#include "radarsim.hpp"
 #include "dsp.hpp"
+#include "radarsim.hpp"
 
 #include <algorithm>
 #include <array>
@@ -198,8 +198,7 @@ TEST_CASE("RadarSignalProcessor produces detections and a point cloud") {
   radarsim::RadarCube cube(config.num_rx, config.num_tx, config.num_slow,
                            config.num_fast);
   radarsim::FastEngine engine;
-  const radarsim::Target target{
-      {12.0, 1.0, 0.0}, {-2.0, 0.0, 0.0}, 1.0};
+  const radarsim::Target target{{12.0, 1.0, 0.0}, {-2.0, 0.0, 0.0}, 1.0};
   engine.generate(config, std::span(&target, 1), 0.0, cube);
 
   radarsim::RadarSignalProcessor processor(config, cube, {});
@@ -209,8 +208,7 @@ TEST_CASE("RadarSignalProcessor produces detections and a point cloud") {
   CHECK(processor.nci_spectrum().num_doppler == config.num_slow);
   CHECK(processor.detections().size() == processor.point_cloud().size());
 
-  const auto point_cloud =
-      radarsim::process_point_cloud(config, cube);
+  const auto point_cloud = radarsim::process_point_cloud(config, cube);
   CHECK(point_cloud.size() == processor.point_cloud().size());
   for (const auto &point : point_cloud) {
     CHECK(std::isfinite(point.x_m));
@@ -247,13 +245,13 @@ TEST_CASE("TDM virtual array angle estimate accounts for channel ordering") {
   processor.run();
 
   REQUIRE_FALSE(processor.detections().empty());
-  const auto strongest = std::max_element(
-      processor.detections().begin(), processor.detections().end(),
-      [](const auto &lhs, const auto &rhs) {
-        return lhs.power_w < rhs.power_w;
-      });
-  const auto detection_index = static_cast<std::size_t>(
-      strongest - processor.detections().begin());
+  const auto strongest = std::max_element(processor.detections().begin(),
+                                          processor.detections().end(),
+                                          [](const auto &lhs, const auto &rhs) {
+                                            return lhs.power_w < rhs.power_w;
+                                          });
+  const auto detection_index =
+      static_cast<std::size_t>(strongest - processor.detections().begin());
   const auto &point = processor.point_cloud()[detection_index];
   CHECK(point.x_m == doctest::Approx(target.position_m.x).epsilon(0.20));
   CHECK(point.y_m == doctest::Approx(target.position_m.y).epsilon(0.10));

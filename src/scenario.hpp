@@ -1,7 +1,7 @@
 #pragma once
 
-#include "radarsim.hpp"
 #include "dsp.hpp"
+#include "radarsim.hpp"
 
 #include <cstddef>
 #include <cstdint>

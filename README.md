@@ -34,16 +34,23 @@ toolchain.
 ### Scenario demo
 
 `make run-demo` builds and runs the configurable C++ demo using CPU FFTs only.
-It reads [`scenarios/traffic_demo.json`](scenarios/traffic_demo.json),
-simulates all scenario cycles, and writes an animated SVG to
-[`demo/traffic_demo.svg`](demo/traffic_demo.svg); open that file in a browser
-to view it. It overlays measured radar X-Y point-cloud detections on the
+It simulates three scenarios and writes an animated SVG for each:
+[`demo/traffic_demo.svg`](demo/traffic_demo.svg),
+[`demo/approaching_point.svg`](demo/approaching_point.svg), and
+[`demo/azimuth_sweep.svg`](demo/azimuth_sweep.svg). Their inputs are
+[`scenarios/traffic_demo.json`](scenarios/traffic_demo.json),
+[`scenarios/approaching_point.json`](scenarios/approaching_point.json), and
+[`scenarios/azimuth_sweep.json`](scenarios/azimuth_sweep.json), respectively.
+Each SVG overlays measured radar X-Y point-cloud detections on the
 ground-truth top-down plot and shows the matching NCI range-Doppler spectrum as
 a heatmap on the right. The heatmap uses a 50 dB range relative to the strongest
-cell across the scenario, and follows the selected cycle. Playback starts
-automatically. Use Pause/Play, Previous/Next, or drag the cycle slider to
-inspect individual frames; arrow keys also step the focused slider. A
-successful demo run produces no console output; errors are still reported.
+cell across that scenario, and follows the selected cycle. The approaching-point
+scenario has one target moving toward the ego; the azimuth-sweep scenario keeps
+the target at a constant 10 m forward distance while sweeping from -60 to +60
+degrees. Playback starts automatically. Use Pause/Play, Previous/Next, or drag
+the cycle slider to inspect individual frames; arrow keys also step the focused
+slider. A successful demo run produces no console output; errors are still
+reported.
 
 The JSON scenario is defined in **global Cartesian coordinates**: positive x
 is along the road and positive y is to the right. Its `ego` block specifies the
